@@ -1,19 +1,16 @@
-# Fill this in before you submit -- our evaluator runs these commands
-# EXACTLY as written, in this order, from a fresh checkout of your fork.
-# Keep every command non-interactive (no prompts) and idempotent.
+# Our evaluator runs these commands EXACTLY as written, in this order, from a fresh checkout.
 
 setup_commands:
   - "pip install -r requirements.txt"
-  # - add every other setup step here, in order (env vars, downloads, etc.)
 
 run_commands:
-  - "python src/main.py --help"
-  # - the real command(s) that actually run your solution
+  # Scores every candidate model on the Video-MME 10% sample (labels in data/), trains the chosen one,
+  # saves it to artifacts/model.joblib and writes docs/results.md. About 10 seconds on a laptop CPU.
+  - "python src/main.py train"
+  # Routes a few example queries with the saved model.
+  - "python src/main.py route \"Summarize this video\" \"Find the moment when the goalkeeper scores\" \"What is written on the scoreboard at 2:15?\""
 
-test_commands: []
-  # optional -- commands that run your own tests/checks, if you have any
+test_commands:
+  - "python -m pytest -q"
 
-notes: ""
-  # anything we should know before running this (e.g. "needs a GPU",
-  # "takes about 10 minutes", "expects a sample dataset already present
-  # under data/, see docs/ for where to get it")
+notes: "CPU only, no GPU, no downloads. The Video-MME questions and our labels are already in data/. The sentence-encoder row in docs/results.md appears only if you also run `pip install sentence-transformers` (adds about 2 GB and a 90 MB download); without it that row is skipped. To start the HTTP API: `python src/main.py serve --port 8000`, or `docker build -t router . && docker run -p 8000:8000 router`."

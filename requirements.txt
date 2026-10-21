@@ -1,0 +1,6 @@
+scikit-learn>=1.3   # the model (brings numpy, scipy, joblib)
+fastapi>=0.110      # HTTP API
+uvicorn>=0.29
+pytest>=8.0         # tests
+httpx>=0.27         # FastAPI test client
+# Optional, only for the size/speed comparison row: pip install sentence-transformers

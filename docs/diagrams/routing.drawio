@@ -1,0 +1,49 @@
+<mxfile host="drawio">
+  <diagram id="routing" name="How a query is routed">
+    <mxGraphModel dx="1000" dy="400" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="360" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="q" value="&lt;b&gt;User query&lt;/b&gt;&lt;br&gt;&lt;i&gt;&quot;what colour is the&lt;br&gt;car at 2:15?&quot;&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="20" y="140" width="150" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="f" value="&lt;b&gt;1. Features&lt;/b&gt;&lt;br&gt;&lt;div style=&quot;text-align:left&quot;&gt;• words and word pairs&lt;br&gt;• letter chunks (typos)&lt;br&gt;• 7 cue flags: &quot;main idea&quot;,&lt;br&gt;&amp;nbsp; &quot;not shown&quot;, &quot;after&quot;,&lt;br&gt;&amp;nbsp; &quot;colour&quot;, 2:15 ...&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="210" y="115" width="200" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="c" value="&lt;b&gt;2. Classifier&lt;/b&gt;&lt;br&gt;logistic regression&lt;br&gt;&lt;br&gt;type + confidence&lt;br&gt;&lt;i&gt;frame, 0.93&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="450" y="130" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="d" value="&lt;b&gt;3. Sure?&lt;/b&gt;&lt;br&gt;confidence&lt;br&gt;≥ 0.8" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="650" y="125" width="130" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="grp" value="&lt;b&gt;Indexes&lt;/b&gt;&lt;br&gt;each one covers all videos" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#82b366;dashed=1;verticalAlign=top;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="850" y="5" width="230" height="345" as="geometry" />
+        </mxCell>
+        <mxCell id="iv" value="&lt;b&gt;Video index&lt;/b&gt;&lt;br&gt;one summary per video" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="870" y="60" width="190" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ic" value="&lt;b&gt;Clip index&lt;/b&gt;&lt;br&gt;10-30 s segments&lt;br&gt;+ transcript" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="870" y="160" width="190" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="if" value="&lt;b&gt;Frame index&lt;/b&gt;&lt;br&gt;key frames&lt;br&gt;+ on-screen text" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="870" y="260" width="190" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="endArrow=block;html=1;strokeWidth=2;" edge="1" parent="1" source="q" target="f">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="endArrow=block;html=1;strokeWidth=2;" edge="1" parent="1" source="f" target="c">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="endArrow=block;html=1;strokeWidth=2;" edge="1" parent="1" source="c" target="d">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="yes: search 1 index" style="endArrow=block;html=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.39;" edge="1" parent="1" source="d" target="grp">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="850" y="140" as="targetPoint" /></mxGeometry>
+        </mxCell>
+        <mxCell id="e5" value="no: search best 2" style="endArrow=block;html=1;strokeWidth=2;fontSize=12;labelBackgroundColor=#ffffff;dashed=1;exitX=0.75;exitY=0.75;entryX=0;entryY=0.72;" edge="1" parent="1" source="d" target="grp">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="850" y="225" as="targetPoint" /></mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

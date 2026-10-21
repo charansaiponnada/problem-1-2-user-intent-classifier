@@ -1,0 +1,5 @@
+.git
+artifacts
+docs
+tests
+__pycache__

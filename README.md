@@ -1,13 +1,62 @@
-# Problem 1.2: User Intent Classifier
+# Video Query Router (Problem 1.2: User Intent Classifier)
 
-## Submission instructions
+Reads a user's question about a video library and decides where to search: the **whole video**, a **clip**, or a
+single **frame**. Small (0.43 MB), fast (about 2 ms per query on a CPU), no GPU.
 
-1. Install the **AIntropy Grader Bot** GitHub App (https://github.com/apps/aintropy-grader-bot) and grant it access to your private repo, if you haven't already — we can't evaluate your submission without this.
-2. Put your code under `src/`.
-3. Put your write-up under `docs/` — markdown, slides, a notebook, or another format of your choosing are all fine, as long as it's committed in this repo.
-4. Fill in `run.yaml` with the **exact** commands needed to set up and run your code. We run these commands exactly as written to evaluate your submission — this is the one part of the submission we read literally, not loosely: if `run.yaml` doesn't work, we can't see your code run.
-5. Push to your own repo's default branch any time during your test's time limit. No pull request is needed or expected.
+- **Write-up (2 pages):** [docs/summary.pdf](docs/summary.pdf)
+- **All numbers:** [docs/results.md](docs/results.md) (written by `python src/main.py train`)
+- **Diagrams (draw.io):** [docs/diagrams/](docs/diagrams/)
+- **Model on Hugging Face:** [Charansaiponnada/video-query-router](https://huggingface.co/Charansaiponnada/video-query-router) (model file, card, and the small loader package)
 
-Once you start the test you have until your test's time limit to complete the assignment — see your invitation email for the exact duration. We ignore any commits pushed to your repo after that.
+![How a query is routed](docs/diagrams/routing.png)
 
-Questions? careers@aintropy.ai
+## Run
+
+These are the same commands as [run.yaml](run.yaml). CPU only, no downloads, about 10 seconds.
+
+```bash
+pip install -r requirements.txt
+python src/main.py train      # compare models on Video-MME, save the chosen one, write docs/results.md
+python src/main.py route "Summarize this video" "What is written on the scoreboard at 2:15?"
+python -m pytest -q           # 9 tests
+```
+
+```json
+{"query": "Summarize this video", "type": "video", "confidence": 0.998, "search": ["video_index"]}
+{"query": "What is written on the scoreboard at 2:15?", "type": "frame", "confidence": 0.999, "search": ["frame_index"]}
+```
+
+HTTP API:
+
+```bash
+python src/main.py serve --port 8000
+curl -s localhost:8000/route -H "content-type: application/json" -d '{"queries": ["what is the man eating"]}'
+# or: docker build -t router . && docker run -p 8000:8000 router
+```
+
+The size/speed comparison against a sentence-encoder model runs only if you also `pip install sentence-transformers`.
+
+## Results (Video-MME 10% sample, 5-fold cross-validation split by video)
+
+| Model | Accuracy [95% range] | Right index searched | Indexes / query | p50 ms | Size |
+|---|---|---|---|---|---|
+| Keyword rules only | 66.7% [61.1, 71.9] | 66.7% | 1.00 | 0.06 | ~0 |
+| **Words + letters + cue flags (chosen)** | **70.0% [64.8, 75.6]** | **83.0%** | **1.46** | **1.9** | **0.43 MB** |
+| MiniLM sentence encoder + cue flags | 72.6% [67.8, 77.8] | 84.1% | 1.42 | 13.7 | 91 MB |
+
+The big model's +2.6 points has a range of [−2.6, +8.1], so the data cannot show it is really better, and it is
+7× slower and 200× bigger. The chosen model passes every criterion in [docs/results.md](docs/results.md).
+
+## Layout
+
+```
+data/videomme.csv              270 Video-MME questions with my labels (video / clip / frame)
+data/search_queries.csv        120 hand-written search-style queries
+src/main.py                    command line: train / route / serve
+src/intent_router/model.py     features (words, letter chunks, cue flags) + classifier + keyword-rules baseline
+src/intent_router/evaluate.py  cross-validation, metrics, speed, size, writes docs/results.md
+src/intent_router/router.py    query -> index(es), with the backup rule
+src/intent_router/serve.py     HTTP API (FastAPI)
+tests/                         unit + end-to-end tests
+docs/                          write-up (PDF + HTML source), results, draw.io diagrams, model card
+```

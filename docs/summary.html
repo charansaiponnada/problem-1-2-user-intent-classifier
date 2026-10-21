@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Video Query Router</title>
+<style>
+  @page { size: A4; margin: 11mm 13mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; line-height: 1.36; color: #1f2328; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 1mm; }
+  .sub { color: #57606a; margin: 0 0 3mm; }
+  h2 { font-size: 11pt; margin: 3.2mm 0 1.2mm; color: #0b4f8a; border-bottom: 1px solid #d0d7de; padding-bottom: 0.6mm; }
+  p { margin: 0 0 1.6mm; }
+  ul { margin: 0 0 1.6mm; padding-left: 4.5mm; list-style-type: disc; }
+  li::marker { font-family: Arial, sans-serif; }
+  li { margin-bottom: 0.6mm; }
+  table { border-collapse: collapse; width: 100%; margin: 1mm 0 2mm; font-size: 8.9pt; }
+  th, td { border: 1px solid #d0d7de; padding: 1mm 1.6mm; text-align: left; vertical-align: top; }
+  th { background: #f3f6f9; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  tr.pick td { background: #eaf4ea; font-weight: 600; }
+  img { width: 100%; display: block; margin: 1mm 0 2mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .note { background: #f6f8fa; border-left: 3px solid #0b4f8a; padding: 1.4mm 2.4mm; margin: 1.5mm 0 2mm; }
+  td.m { white-space: nowrap; }
+  .keep { break-inside: avoid; }
+  code { font-family: Consolas, monospace; font-size: 8.6pt; background: #f3f6f9; padding: 0 1mm; }
+  i { color: #444; }
+</style>
+</head>
+<body>
+
+<h1>Video Query Router: whole video, clip, or frame?</h1>
+<p class="sub">Problem 1.2, user intent classifier. Dataset: Video-MME 10% sample (90 videos, 270 questions). CPU only.</p>
+
+<h2>The problem</h2>
+<p>A user asks a question about a video library. To answer it, search has to look in the right place: the whole video,
+a short clip, or one frame. The wrong place either misses the answer or wastes time. The router reads the question and
+picks the place <b>before</b> any search runs, so it must be tiny and fast. Each type gets its own index and treatment:</p>
+<table>
+  <tr><th>Type</th><th>What it needs</th><th>Example from Video-MME</th><th>Where we search</th></tr>
+  <tr><td><b>Whole video</b></td><td>the full video: topic, summary, "which is NOT shown", order of many events</td>
+      <td><i>What is the main idea of the video?</i></td><td>Video index: one summary per video</td></tr>
+  <tr><td><b>Clip</b></td><td>a few seconds to minutes: an action, an event, something said</td>
+      <td><i>What does the man do after swimming?</i></td><td>Clip index: 10-30 s segments + transcript</td></tr>
+  <tr><td><b>Frame</b></td><td>one picture: colour, clothes, on-screen text, a score</td>
+      <td><i>What colour is the news presenter's coat?</i></td><td>Frame index: key frames + on-screen text</td></tr>
+</table>
+<p>Every index covers all videos, so a library-wide question like "which videos are about cooking?" is simply a whole-video query.</p>
+
+<img src="diagrams/routing.png" alt="How a query is routed">
+
+<div class="two">
+<div>
+<h2>Data</h2>
+<p><b>Video-MME 10% sample:</b> 270 questions from 90 videos. It has no type labels, so I labeled every question with one
+written rule: <i>one picture is enough → frame; a short part is enough → clip; otherwise → whole video</i>
+(93 video, 109 clip, 68 frame).</p>
+<p>Video-MME questions are quiz-style. Real users type search-style ("find the moment when..."), so I also wrote
+<b>120 search-style queries</b> (40 per type). All labels are in <code>data/</code>.</p>
+
+<h2>Model</h2>
+<p><b>Logistic regression</b>: one weighted score per type, the highest wins, and the scores become a confidence.
+It trains in under a second, routes a query in about 1-2 ms, the file is 0.43 MB, and you can read which words drove
+a decision.</p>
+<p><b>Backup rule:</b> if confidence is below 0.8, also search the second most likely index. This catches most mistakes,
+because the model is usually unsure when it is wrong.</p>
+</div>
+<div>
+<h2>Feature engineering</h2>
+<ul>
+  <li><b>Words and word pairs</b>, weighted so rare words count more (TF-IDF): "main idea", "after", "written on".</li>
+  <li><b>Letter chunks</b> (2-4 letters): handles typos and word forms (colour/color, wears/wearing).</li>
+  <li><b>7 cue flags</b> from short hand-made word lists:
+    whole-video words ("main idea", "overall", "summary"),
+    <b>not</b> ("which is NOT shown" means checking everything),
+    order ("sequence", "chronological"),
+    events ("after", "when", "said", "why"),
+    looks ("colour", "wearing", "written", "score"),
+    a timestamp ("2:15"), and "how many".</li>
+</ul>
+<p><b>Why the flags:</b> a handful of words decides the type, and 390 examples are too few to learn them reliably from
+words alone. The flags lift search-style accuracy from 77% to 89% and cost almost nothing to compute.</p>
+</div>
+</div>
+
+<h2>How I measure (metrics and pass criteria)</h2>
+<div class="two">
+<div>
+<ul>
+  <li><b>Accuracy</b> and <b>macro-F1</b> (F1 averaged over the 3 types, so the smaller "frame" type counts equally).</li>
+  <li><b>Right index searched</b>: share of questions where the correct index is among those searched. This is what decides
+      whether search can find the answer.</li>
+  <li><b>Indexes per query</b>: search cost. 1.0 is cheapest; searching everything is 3.0.</li>
+  <li><b>Speed</b> to route one query (p50 = typical, p99 = slowest 1 in 100) and <b>model size</b>.</li>
+</ul>
+</div>
+<div>
+<ul>
+  <li><b>Fair test:</b> 5-fold cross-validation where all questions of a video stay together, so a model is never tested
+      on a video it has seen.</li>
+  <li><b>Honest ranges:</b> 95% ranges by resampling whole videos 2,000 times. Questions from one video are related, so
+      resampling single questions would make the ranges look too narrow.</li>
+  <li><b>Is a gap real?</b> I resample the <i>difference</i> between two models on the same questions. If its range crosses 0,
+      the data cannot tell them apart.</li>
+</ul>
+</div>
+</div>
+<p><b>Pass criteria</b> (from the router's job): beat simple baselines; right index searched ≥ 80% while searching ≤ 1.5
+indexes per query; p99 ≤ 5 ms (under 5% of a ~100 ms search); model ≤ 5 MB; not clearly worse than a big model.</p>
+
+<h2>Results: accuracy vs speed vs size (Video-MME, 270 questions)</h2>
+<table>
+  <tr><th>Model</th><th class="n">Accuracy [95% range]</th><th class="n">Search-style acc.</th>
+      <th class="n">Right index searched</th><th class="n">Indexes / query</th><th class="n">p50 / p99 ms</th><th class="n">Size</th></tr>
+  <tr><td class="m">Keyword rules only (no training)</td><td class="n">66.7% [61.1, 71.9]</td><td class="n">79.2%</td>
+      <td class="n">66.7%</td><td class="n">1.00</td><td class="n">0.06 / 0.31</td><td class="n">~0</td></tr>
+  <tr><td class="m">Words only</td><td class="n">65.6% [60.0, 70.7]</td><td class="n">76.7%</td>
+      <td class="n">87.8%</td><td class="n">1.74</td><td class="n">0.56 / 1.31</td><td class="n">0.17 MB</td></tr>
+  <tr class="pick"><td class="m">Words + letters + cue flags (chosen)</td><td class="n">70.0% [64.8, 75.6]</td><td class="n">89.2%</td>
+      <td class="n">83.0%</td><td class="n">1.46</td><td class="n">1.93 / 4.04</td><td class="n">0.43 MB</td></tr>
+  <tr><td class="m">MiniLM sentence encoder + cue flags</td><td class="n">72.6% [67.8, 77.8]</td><td class="n">91.7%</td>
+      <td class="n">84.1%</td><td class="n">1.42</td><td class="n">13.7 / 26.6</td><td class="n">91 MB</td></tr>
+</table>
+<div class="note"><b>The trade-off.</b> The big sentence-encoder model is +2.6 points more accurate, but the range of that gap is
+[−2.6, +8.1]: the data cannot show it is really better. It is 7× slower and 200× bigger. The chosen model passes every
+criterion and handles about 6,500 queries per second on one CPU core in batches. Full numbers: <code>docs/results.md</code>.</div>
+
+<div class="two">
+<div>
+<h2>Where it goes wrong</h2>
+<p>Most mistakes are clip vs frame and clip vs video. Many are borderline even for a person: "What is the man in the video
+eating?" could be one frame or a short clip. On these the model is usually unsure, so the backup rule searches both
+(top-1 70% → right index searched 83%).</p>
+
+<h2>Limits and next steps</h2>
+<ul>
+  <li>One person labeled the data. A second labeler would measure how fuzzy the type boundary is.</li>
+  <li>390 examples is small. Real query logs would help most.</li>
+  <li>English only. If accuracy later matters more than speed, the sentence encoder is a drop-in swap.</li>
+</ul>
+</div>
+<div>
+<h2>Deployment</h2>
+<ul>
+  <li><b>Package:</b> the 0.43 MB model file lives on the Hugging Face Hub. A small Docker image (Python, scikit-learn,
+      FastAPI) loads it at start. No GPU.</li>
+  <li><b>API:</b> <code>POST /route {"queries": [...]}</code> returns type, confidence and indexes, up to 1,000 queries per call.</li>
+  <li><b>Scale:</b> the service keeps no state, so add copies behind a load balancer.</li>
+  <li><b>Safety net:</b> if the router fails or times out, search all three indexes. Never block search.</li>
+  <li><b>Watch:</b> log type and confidence. Alert if the share of unsure queries jumps (new kinds of questions).</li>
+  <li><b>Improve:</b> each week, label a sample of unsure queries, retrain (seconds), upload the new model.</li>
+</ul>
+</div>
+</div>
+<img class="keep" src="diagrams/deployment.png" alt="Deployment">
+
+</body>
+</html>
